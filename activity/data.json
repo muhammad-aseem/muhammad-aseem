@@ -6,7 +6,7 @@
     "currentStreak": 1,
     "longestStreak": 4,
     "publicCommitsRecentEvents": 0,
-    "publicPushesRecentEvents": 14
+    "publicPushesRecentEvents": 11
   },
   "days": [
     {
@@ -2011,7 +2011,7 @@
       "date": "2026-11-05",
       "contributions": 31,
       "publicCommits": 0,
-      "publicPushes": 8
+      "publicPushes": 5
     },
     {
       "date": "2026-11-06",
@@ -2200,6 +2200,6 @@
       "publicPushes": 0
     }
   ],
-  "updatedAt": "2026-12-05T20:32:50.697Z",
+  "updatedAt": "2026-12-06T07:39:05.960Z",
   "timezone": "Asia/Karachi"
 }
