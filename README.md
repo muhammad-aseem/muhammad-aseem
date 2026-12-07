@@ -96,6 +96,14 @@ These are learning goals and career interests, rather than claims of professiona
 
 </details>
 
+## Featured Projects
+
+### Click Catalyst
+
+An earlier frontend development project for a digital marketing and web services website, with HTML, CSS, and SCSS in the original project. The source repository remains private.
+
+**[View live website](https://clickcatalyst.uk/)**
+
 ## Live GitHub Contribution Activity
 
 <p align="center">
