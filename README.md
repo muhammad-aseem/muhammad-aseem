@@ -108,7 +108,7 @@ An earlier frontend development project for a digital marketing and web services
 
 <p align="center">
   <a href="https://muhammad-aseem.github.io/muhammad-aseem/" title="Open the interactive GitHub activity dashboard">
-    <img src="./assets/contribution-stats.svg?v=2f2033271360" alt="GitHub contribution totals, public pushes, and daily activity for muhammad-aseem" width="840" />
+    <img src="./assets/contribution-stats.svg?v=9866c94640bd" alt="GitHub contribution totals, public pushes, and daily activity for muhammad-aseem" width="840" />
   </a>
 </p>
 
