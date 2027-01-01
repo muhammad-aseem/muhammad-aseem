@@ -5,7 +5,7 @@ const loader = document.querySelector("#loader");
 const chart = document.querySelector("#activity-chart");
 const buttons = [...document.querySelectorAll("[data-range], [data-metric]")];
 let data;
-let selectedRange = 90;
+let selectedRange = "90";
 let selectedMetric = "contributions";
 
 function showError(error) {
@@ -47,11 +47,24 @@ function addSummaryCard(container, label, value, note, index) {
 function renderSummary() {
   const summary = data.summary;
   const target = document.querySelector("#summary");
+  const lastDate = data.days.at(-1).date;
+  const year = lastDate.slice(0, 4);
+  const rolling365Days = data.days.slice(-365);
+  const calendarYearDays = data.days.filter((day) =>
+    day.date.startsWith(`${year}-`),
+  );
+  const totalContributions = (days) =>
+    days.reduce((total, day) => total + day.contributions, 0);
   const cards = [
-    ["GITHUB CONTRIBUTIONS", summary.contributionsPastYear, "PAST YEAR"],
+    [
+      "GITHUB CONTRIBUTIONS",
+      totalContributions(calendarYearDays),
+      `${year} · YEAR TO DATE`,
+    ],
+    ["GITHUB CONTRIBUTIONS", totalContributions(rolling365Days), "ROLLING 365 DAYS"],
     ["GITHUB CONTRIBUTIONS", summary.contributionsToday, `TODAY · ${timezone.replace("_", " ")}`],
     ["CURRENT STREAK", summary.currentStreak, "CONSECUTIVE DAYS"],
-    ["LONGEST STREAK", summary.longestStreak, "PAST YEAR"],
+    ["LONGEST STREAK", summary.longestStreak, "ROLLING 365 DAYS"],
     ["PUBLIC COMMITS", summary.publicCommitsRecentEvents, "RECENT PUBLIC EVENTS"],
     ["PUBLIC PUSHES", summary.publicPushesRecentEvents, "RECENT PUBLIC EVENTS"],
   ];
@@ -59,7 +72,7 @@ function renderSummary() {
 
   document.querySelector("#streak-summary").innerHTML = `
     <div><div class="streak-value">${formatNumber.format(summary.currentStreak)}</div><div class="streak-label">Current streak</div></div>
-    <div><div class="streak-value">${formatNumber.format(summary.longestStreak)}</div><div class="streak-label">Longest this year</div></div>`;
+    <div><div class="streak-value">${formatNumber.format(summary.longestStreak)}</div><div class="streak-label">Longest rolling 365</div></div>`;
 }
 
 function contributionLevel(value, max) {
@@ -73,7 +86,7 @@ function contributionLevel(value, max) {
 
 function renderHeatmap() {
   const heatmap = document.querySelector("#heatmap");
-  const days = data.days;
+  const days = data.days.slice(-365);
   const max = Math.max(1, ...days.map((day) => day.contributions));
   const firstDay = new Date(`${days[0].date}T12:00:00Z`).getUTCDay();
   const weekCount = Math.ceil((firstDay + days.length) / 7);
@@ -120,7 +133,14 @@ function dateLabel(date, options) {
 }
 
 function renderChart() {
-  const days = data.days.slice(-selectedRange);
+  const lastDate = data.days.at(-1).date;
+  const calendarYearDays = data.days.filter((day) =>
+    day.date.startsWith(`${lastDate.slice(0, 4)}-`),
+  );
+  const days =
+    selectedRange === "year-to-date"
+      ? calendarYearDays
+      : data.days.slice(-Number(selectedRange));
   const key =
     selectedMetric === "contributions"
       ? "contributions"
@@ -142,7 +162,11 @@ function renderChart() {
     selectedMetric === "contributions"
       ? "GitHub contributions, which may include anonymous private activity"
       : `public ${selectedMetric}`;
-  chart.setAttribute("aria-label", `${selectedRange} day chart of ${metricLabel}`);
+  const periodLabel =
+    selectedRange === "year-to-date"
+      ? "calendar year-to-date"
+      : `rolling ${selectedRange} days`;
+  chart.setAttribute("aria-label", `${periodLabel} chart of ${metricLabel}`);
 
   for (let line = 0; line <= 4; line += 1) {
     const y = plot.top + (plotHeight / 4) * line;
@@ -177,7 +201,7 @@ function renderChart() {
     const title = svgElement("title");
     title.textContent = `${day.date}: ${formatNumber.format(value)} ${
       selectedMetric === "contributions"
-        ? "public contributions"
+        ? "GitHub contributions"
         : selectedMetric === "commits"
           ? "public commits"
           : "public pushes"
@@ -245,7 +269,7 @@ function setPressed(selector, attribute, value) {
 for (const button of buttons) {
   button.addEventListener("click", () => {
     if (button.dataset.range) {
-      selectedRange = Number(button.dataset.range);
+      selectedRange = button.dataset.range;
       setPressed("[data-range]", "range", selectedRange);
     } else {
       selectedMetric = button.dataset.metric;
