@@ -1,3 +1,8 @@
+import {
+  currentContributionStreak,
+  longestContributionStreak,
+} from "./streak-utils.mjs";
+
 const formatNumber = new Intl.NumberFormat("en-US");
 const timezone = "Asia/Karachi";
 const root = document.querySelector("#dashboard");
@@ -55,6 +60,11 @@ function renderSummary() {
   );
   const totalContributions = (days) =>
     days.reduce((total, day) => total + day.contributions, 0);
+  const longestStreakCalendarYear =
+    longestContributionStreak(calendarYearDays);
+  const longestStreakRolling365Days =
+    longestContributionStreak(rolling365Days);
+  const currentStreak = currentContributionStreak(data.days);
   const cards = [
     [
       "GITHUB CONTRIBUTIONS",
@@ -63,16 +73,18 @@ function renderSummary() {
     ],
     ["GITHUB CONTRIBUTIONS", totalContributions(rolling365Days), "ROLLING 365 DAYS"],
     ["GITHUB CONTRIBUTIONS", summary.contributionsToday, `TODAY · ${timezone.replace("_", " ")}`],
-    ["CURRENT STREAK", summary.currentStreak, "CONSECUTIVE DAYS"],
-    ["LONGEST STREAK", summary.longestStreak, "ROLLING 365 DAYS"],
+    ["CURRENT STREAK", currentStreak, "CONSECUTIVE DAYS"],
+    ["LONGEST STREAK", longestStreakCalendarYear, `${year} · CALENDAR YEAR`],
+    ["LONGEST STREAK", longestStreakRolling365Days, "ROLLING 365 DAYS"],
     ["PUBLIC COMMITS", summary.publicCommitsRecentEvents, "RECENT PUBLIC EVENTS"],
     ["PUBLIC PUSHES", summary.publicPushesRecentEvents, "RECENT PUBLIC EVENTS"],
   ];
   cards.forEach((card, index) => addSummaryCard(target, ...card, index));
 
   document.querySelector("#streak-summary").innerHTML = `
-    <div><div class="streak-value">${formatNumber.format(summary.currentStreak)}</div><div class="streak-label">Current streak</div></div>
-    <div><div class="streak-value">${formatNumber.format(summary.longestStreak)}</div><div class="streak-label">Longest rolling 365</div></div>`;
+    <div><div class="streak-value">${formatNumber.format(currentStreak)}</div><div class="streak-label">Current streak</div></div>
+    <div><div class="streak-value">${formatNumber.format(longestStreakCalendarYear)}</div><div class="streak-label">Longest ${year} year-to-date</div></div>
+    <div><div class="streak-value">${formatNumber.format(longestStreakRolling365Days)}</div><div class="streak-label">Longest rolling 365</div></div>`;
 }
 
 function contributionLevel(value, max) {

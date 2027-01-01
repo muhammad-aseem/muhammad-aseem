@@ -3,9 +3,12 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   contributionDateRanges,
-  offsetDate,
   sumContributions,
 } from "./contribution-date-ranges.mjs";
+import {
+  currentContributionStreak,
+  longestContributionStreak,
+} from "../../activity/streak-utils.mjs";
 
 const owner = process.env.GITHUB_REPOSITORY_OWNER;
 const token = process.env.GITHUB_TOKEN;
@@ -176,26 +179,11 @@ const publicPushes = await publicPushesInRange(
   today,
 );
 
-let currentStreak = 0;
-let cursor = counts.get(today) > 0 ? today : dateRanges.dates.at(-2);
-while ((counts.get(cursor) ?? 0) > 0) {
-  currentStreak += 1;
-  cursor = offsetDate(cursor, -1);
-}
-
-let longestStreak = 0;
-let runningStreak = 0;
-let previousDate;
-for (const { date, contributions } of rolling365Days) {
-  runningStreak =
-    contributions > 0 && previousDate === offsetDate(date, -1)
-      ? runningStreak + 1
-      : contributions > 0
-        ? 1
-        : 0;
-  longestStreak = Math.max(longestStreak, runningStreak);
-  previousDate = date;
-}
+const currentStreak = currentContributionStreak(activityDays);
+const longestStreakCalendarYear =
+  longestContributionStreak(calendarYearDays);
+const longestStreakRolling365Days =
+  longestContributionStreak(rolling365Days);
 
 const stats = [
   {
@@ -209,7 +197,12 @@ const stats = [
     detail: "DAYS",
   },
   {
-    value: longestStreak.toLocaleString("en-US"),
+    value: longestStreakCalendarYear.toLocaleString("en-US"),
+    label: "LONGEST STREAK",
+    detail: "DAYS · YEAR TO DATE",
+  },
+  {
+    value: longestStreakRolling365Days.toLocaleString("en-US"),
     label: "LONGEST STREAK",
     detail: "DAYS · ROLLING 365",
   },
@@ -234,9 +227,9 @@ const columns = stats
   .map(
     ({ value, label, detail }, index) => `
       <g text-anchor="middle">
-        <text x="${70 + index * 140}" y="54" class="value">${escapeXml(value)}</text>
-        <text x="${70 + index * 140}" y="78" class="label">${label}</text>
-        <text x="${70 + index * 140}" y="97" class="detail">${detail}</text>
+        <text x="${60 + index * 120}" y="54" class="value">${escapeXml(value)}</text>
+        <text x="${60 + index * 120}" y="78" class="label">${label}</text>
+        <text x="${60 + index * 120}" y="97" class="detail">${detail}</text>
       </g>`,
   )
   .join("");
@@ -267,13 +260,13 @@ const bars = chartActivity
   })
   .join("");
 
-const dividers = Array.from({ length: 5 }, (_, index) => {
-  const x = 140 + index * 140;
+const dividers = Array.from({ length: 6 }, (_, index) => {
+  const x = 120 + index * 120;
   return `<path class="divider" d="M${x} 19v88"/>`;
 }).join("");
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="840" height="275" viewBox="0 0 840 275" role="img" aria-labelledby="title description">
   <title id="title">GitHub contribution activity for ${escapeXml(owner)}</title>
-  <desc id="description">${escapeXml(stats[0].value)} GitHub contributions in the rolling 365 days and ${escapeXml(stats[3].value)} in the calendar year to date, with ${escapeXml(stats[4].value)} public commits across ${escapeXml(stats[5].value)} public pushes in recent events. Contribution totals may include anonymous private activity; no repository names are displayed.</desc>
+  <desc id="description">${escapeXml(stats[0].value)} GitHub contributions in the rolling 365 days and ${escapeXml(stats[4].value)} in the calendar year to date, with ${escapeXml(stats[5].value)} public commits across ${escapeXml(stats[6].value)} public pushes in recent events. Contribution totals may include anonymous private activity; no repository names are displayed.</desc>
   <style>
     .card{fill:#0d1117;stroke:#30363d}
     .divider{stroke:#30363d}
@@ -327,7 +320,9 @@ const progress = {
       ({ contributions }) => contributions > 0,
     ).length,
     currentStreak,
-    longestStreak,
+    longestStreakCalendarYear,
+    longestStreakRolling365Days,
+    longestStreak: longestStreakRolling365Days,
     publicCommitsRecentEvents: publicPushes.commits,
     publicPushesRecentEvents: publicPushes.count,
   },

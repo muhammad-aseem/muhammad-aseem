@@ -4,6 +4,10 @@ import {
   contributionDateRanges,
   sumContributions,
 } from "./contribution-date-ranges.mjs";
+import {
+  currentContributionStreak,
+  longestContributionStreak,
+} from "../../activity/streak-utils.mjs";
 
 test("keeps a full rolling 365-day range across New Year's Day", () => {
   const ranges = contributionDateRanges("2027-01-01");
@@ -43,4 +47,56 @@ test("sums the exact daily values supplied for a displayed period", () => {
     ]),
     5,
   );
+});
+
+test("calendar-year longest streak starts fresh on January 1", () => {
+  const days = [
+    { date: "2026-12-30", contributions: 1 },
+    { date: "2026-12-31", contributions: 1 },
+    { date: "2027-01-01", contributions: 1 },
+  ];
+  const calendarYearDays = days.filter((day) => day.date >= "2027-01-01");
+
+  assert.equal(longestContributionStreak(calendarYearDays), 1);
+});
+
+test("rolling longest streak stays continuous across January 1", () => {
+  const days = [
+    { date: "2026-12-30", contributions: 1 },
+    { date: "2026-12-31", contributions: 1 },
+    { date: "2027-01-01", contributions: 1 },
+  ];
+
+  assert.equal(longestContributionStreak(days), 3);
+});
+
+test("current streak remains continuous across January 1", () => {
+  const days = [
+    { date: "2026-12-30", contributions: 1 },
+    { date: "2026-12-31", contributions: 1 },
+    { date: "2027-01-01", contributions: 1 },
+  ];
+
+  assert.equal(currentContributionStreak(days), 3);
+});
+
+test("current streak can continue from the prior year when today is inactive", () => {
+  const days = [
+    { date: "2026-12-30", contributions: 0 },
+    { date: "2026-12-31", contributions: 1 },
+    { date: "2027-01-01", contributions: 0 },
+  ];
+
+  assert.equal(currentContributionStreak(days), 1);
+});
+
+test("calendar-year longest streak is zero before a contribution in the new year", () => {
+  const days = [
+    { date: "2026-12-30", contributions: 1 },
+    { date: "2026-12-31", contributions: 1 },
+    { date: "2027-01-01", contributions: 0 },
+  ];
+  const calendarYearDays = days.filter((day) => day.date >= "2027-01-01");
+
+  assert.equal(longestContributionStreak(calendarYearDays), 0);
 });
