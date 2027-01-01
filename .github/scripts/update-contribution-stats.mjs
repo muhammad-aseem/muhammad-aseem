@@ -1,6 +1,14 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import {
+  contributionDateRanges,
+  sumContributions,
+} from "./contribution-date-ranges.mjs";
+import {
+  currentContributionStreak,
+  longestContributionStreak,
+} from "../../activity/streak-utils.mjs";
 
 const owner = process.env.GITHUB_REPOSITORY_OWNER;
 const token = process.env.GITHUB_TOKEN;
@@ -104,12 +112,6 @@ function dateInTimezone(date) {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
-function offsetDate(date, offset) {
-  const result = new Date(`${date}T12:00:00Z`);
-  result.setUTCDate(result.getUTCDate() + offset);
-  return result.toISOString().slice(0, 10);
-}
-
 function escapeXml(value) {
   return String(value).replace(/[<>&'"]/g, (char) => {
     const entities = {
@@ -125,13 +127,13 @@ function escapeXml(value) {
 
 const now = new Date();
 const today = dateInTimezone(now);
-const from = `${offsetDate(today, -364)}T00:00:00Z`;
+const dateRanges = contributionDateRanges(today);
+const from = `${dateRanges.firstDate}T00:00:00+05:00`;
 const query = `
   query($login: String!, $from: DateTime!, $to: DateTime!) {
     user(login: $login) {
       contributionsCollection(from: $from, to: $to) {
         contributionCalendar {
-          totalContributions
           weeks {
             contributionDays {
               date
@@ -158,43 +160,36 @@ const days = calendar.weeks
   .flatMap((week) => week.contributionDays)
   .sort((left, right) => left.date.localeCompare(right.date));
 const counts = new Map(days.map(({ date, contributionCount }) => [date, contributionCount]));
-const yearActivity = Array.from({ length: 365 }, (_, index) => {
-  const date = offsetDate(today, index - 364);
-  return { date, count: counts.get(date) ?? 0 };
-});
-const recentActivity = yearActivity.slice(-90);
+const activityDays = dateRanges.dates.map((date) => ({
+  date,
+  contributions: counts.get(date) ?? 0,
+}));
+const rolling365Days = activityDays.filter(
+  ({ date }) => date >= dateRanges.rolling365Start,
+);
+const calendarYearDays = activityDays.filter(
+  ({ date }) => date >= dateRanges.calendarYearStart,
+);
+const contributionsRolling365Days = sumContributions(rolling365Days);
+const contributionsCalendarYear = sumContributions(calendarYearDays);
+const recentActivity = rolling365Days.slice(-90);
 const publicPushes = await publicPushesInRange(
   owner,
   recentActivity[0].date,
   today,
 );
 
-let currentStreak = 0;
-let cursor = counts.get(today) > 0 ? today : offsetDate(today, -1);
-while ((counts.get(cursor) ?? 0) > 0) {
-  currentStreak += 1;
-  cursor = offsetDate(cursor, -1);
-}
-
-let longestStreak = 0;
-let runningStreak = 0;
-let previousDate;
-for (const { date, contributionCount } of days) {
-  runningStreak =
-    contributionCount > 0 && previousDate === offsetDate(date, -1)
-      ? runningStreak + 1
-      : contributionCount > 0
-        ? 1
-        : 0;
-  longestStreak = Math.max(longestStreak, runningStreak);
-  previousDate = date;
-}
+const currentStreak = currentContributionStreak(activityDays);
+const longestStreakCalendarYear =
+  longestContributionStreak(calendarYearDays);
+const longestStreakRolling365Days =
+  longestContributionStreak(rolling365Days);
 
 const stats = [
   {
-    value: calendar.totalContributions.toLocaleString("en-US"),
+    value: contributionsRolling365Days.toLocaleString("en-US"),
     label: "CONTRIBUTIONS",
-    detail: "PAST YEAR",
+    detail: "ROLLING 365 DAYS",
   },
   {
     value: currentStreak.toLocaleString("en-US"),
@@ -202,14 +197,19 @@ const stats = [
     detail: "DAYS",
   },
   {
-    value: longestStreak.toLocaleString("en-US"),
+    value: longestStreakCalendarYear.toLocaleString("en-US"),
     label: "LONGEST STREAK",
-    detail: "DAYS · PAST YEAR",
+    detail: "DAYS · YEAR TO DATE",
   },
   {
-    value: (counts.get(today) ?? 0).toLocaleString("en-US"),
+    value: longestStreakRolling365Days.toLocaleString("en-US"),
+    label: "LONGEST STREAK",
+    detail: "DAYS · ROLLING 365",
+  },
+  {
+    value: contributionsCalendarYear.toLocaleString("en-US"),
     label: "CONTRIBUTIONS",
-    detail: "TODAY",
+    detail: "CALENDAR YEAR",
   },
   {
     value: publicPushes.commits.toLocaleString("en-US"),
@@ -227,17 +227,20 @@ const columns = stats
   .map(
     ({ value, label, detail }, index) => `
       <g text-anchor="middle">
-        <text x="${70 + index * 140}" y="54" class="value">${escapeXml(value)}</text>
-        <text x="${70 + index * 140}" y="78" class="label">${label}</text>
-        <text x="${70 + index * 140}" y="97" class="detail">${detail}</text>
+        <text x="${60 + index * 120}" y="54" class="value">${escapeXml(value)}</text>
+        <text x="${60 + index * 120}" y="78" class="label">${label}</text>
+        <text x="${60 + index * 120}" y="97" class="detail">${detail}</text>
       </g>`,
   )
   .join("");
 
-const chartActivity = yearActivity.slice(-14);
-const maxDailyActivity = Math.max(1, ...chartActivity.map(({ count }) => count));
+const chartActivity = rolling365Days.slice(-14);
+const maxDailyActivity = Math.max(
+  1,
+  ...chartActivity.map(({ contributions }) => contributions),
+);
 const bars = chartActivity
-  .map(({ date, count }, index) => {
+  .map(({ date, contributions: count }, index) => {
     const x = 47 + index * 53;
     const commitCount = publicPushes.commitsByDay.get(date) ?? 0;
     const max = Math.max(maxDailyActivity, commitCount);
@@ -257,13 +260,13 @@ const bars = chartActivity
   })
   .join("");
 
-const dividers = Array.from({ length: 5 }, (_, index) => {
-  const x = 140 + index * 140;
+const dividers = Array.from({ length: 6 }, (_, index) => {
+  const x = 120 + index * 120;
   return `<path class="divider" d="M${x} 19v88"/>`;
 }).join("");
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="840" height="275" viewBox="0 0 840 275" role="img" aria-labelledby="title description">
   <title id="title">GitHub contribution activity for ${escapeXml(owner)}</title>
-  <desc id="description">${escapeXml(stats[0].value)} GitHub contributions in the past year, ${escapeXml(stats[3].value)} contributions today, and ${escapeXml(stats[4].value)} public commits across ${escapeXml(stats[5].value)} public pushes in recent events. Contribution totals may include anonymous private activity; no repository names are displayed.</desc>
+  <desc id="description">${escapeXml(stats[0].value)} GitHub contributions in the rolling 365 days and ${escapeXml(stats[4].value)} in the calendar year to date, with ${escapeXml(stats[5].value)} public commits across ${escapeXml(stats[6].value)} public pushes in recent events. Contribution totals may include anonymous private activity; no repository names are displayed.</desc>
   <style>
     .card{fill:#0d1117;stroke:#30363d}
     .divider{stroke:#30363d}
@@ -310,17 +313,22 @@ if (!pattern.test(readme)) {
 const activityPath = join(root, "activity", "data.json");
 const progress = {
   summary: {
-    contributionsPastYear: calendar.totalContributions,
+    contributionsRolling365Days,
+    contributionsCalendarYear,
     contributionsToday: counts.get(today) ?? 0,
-    activeDaysPastYear: days.filter(({ contributionCount }) => contributionCount > 0).length,
+    activeDaysRolling365Days: rolling365Days.filter(
+      ({ contributions }) => contributions > 0,
+    ).length,
     currentStreak,
-    longestStreak,
+    longestStreakCalendarYear,
+    longestStreakRolling365Days,
+    longestStreak: longestStreakRolling365Days,
     publicCommitsRecentEvents: publicPushes.commits,
     publicPushesRecentEvents: publicPushes.count,
   },
-  days: yearActivity.map(({ date, count }) => ({
+  days: activityDays.map(({ date, contributions }) => ({
     date,
-    contributions: counts.get(date) ?? 0,
+    contributions,
     publicCommits: publicPushes.commitsByDay.get(date) ?? 0,
     publicPushes: publicPushes.pushesByDay.get(date) ?? 0,
   })),
